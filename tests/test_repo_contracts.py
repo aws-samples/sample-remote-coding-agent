@@ -121,6 +121,33 @@ def test_the_makefile_mirrors_the_stack_prefix_infra_owns() -> None:
     )
 
 
+def test_the_cdk_library_is_held_to_the_schema_the_pinned_cli_reads() -> None:
+    """`CDK_SCHEMA_MAX` in the Makefile and the schema cap in `infra/requirements.txt` agree.
+
+    The library writes the cloud assembly and the CLI refuses a schema newer than it knows.
+    The library floats and the CLI is pinned, so without a cap the first library release on a
+    newer schema breaks `make preflight` for every fresh install, at the synth step, with a
+    message that names a CLI version and nothing about why it is needed.
+    """
+    makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    declared = re.search(r"^CDK_SCHEMA_MAX = (\d+)$", makefile, re.MULTILINE)
+    assert declared is not None, "Makefile declares no `CDK_SCHEMA_MAX = <n>` beside CDK_VERSION"
+
+    caps = [
+        requirement
+        for requirement in _declared_requirements("infra/requirements.txt")
+        if requirement.startswith("aws-cdk.cloud-assembly-schema")
+    ]
+    assert len(caps) == 1, f"infra/requirements.txt must hold the schema package once; got {caps}"
+    upper = re.search(r"<(\d+)(?:\.0)*(?:,|$)", caps[0])
+    assert upper is not None, f"{caps[0]!r} has no upper bound"
+    assert int(upper.group(1)) == int(declared.group(1)) + 1, (
+        f"the Makefile says CDK_VERSION reads schema {declared.group(1)} but infra/"
+        f"requirements.txt allows {caps[0]!r}. Raise them together, or a fresh install gets a "
+        "library the pinned CLI cannot read."
+    )
+
+
 def _deploy_recipe() -> str:
     """The tab-indented recipe lines of the `deploy` target, tabs included.
 

@@ -2,6 +2,12 @@
 # the `cdk` CLI, not installed as a wheel. Upper bounds at the next major
 # (invariant 29) -- CDK v3 will not be source-compatible with v2.
 aws-cdk-lib>=2.150.0,<3
+# Held to the cloud assembly schema the pinned CDK CLI can read (`CDK_VERSION` and
+# `CDK_SCHEMA_MAX` in the Makefile). The library writes the assembly and the CLI refuses a
+# schema newer than it knows, so a library release that moves to schema 56 would break
+# `make preflight` for every fresh install. This line makes pip choose the newest library
+# still on schema 55 instead. Raise it together with `CDK_VERSION`.
+aws-cdk.cloud-assembly-schema>=55.6.0,<56
 constructs>=10.0.0,<11
 # `app.py::_agent_zones` asks EC2 which AZ names map to the IDs AgentCore accepts.
 boto3>=1.43.95,<2

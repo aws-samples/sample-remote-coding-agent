@@ -137,6 +137,11 @@ lint:
 # mismatch ... You need at least CLI version 2.1149.0". Raise this pin when that message
 # names a newer CLI.
 CDK_VERSION ?= 2.1149.0
+# The newest cloud assembly schema `CDK_VERSION` reads. Kept beside it because the two move
+# together, and held to `infra/requirements.txt` by `tests/test_repo_contracts.py`, which
+# fails if the cap there is not exactly one above this. `make preflight` compares it with
+# the schema the installed library actually writes, before the slow synth.
+CDK_SCHEMA_MAX = 55
 CDK ?= npx --yes aws-cdk@$(CDK_VERSION)
 
 # The Node floor, and it is **oxlint's** rather than the CDK CLI's -- which is the whole
@@ -695,6 +700,16 @@ preflight:
 	$(PYTHON) -c 'import aws_cdk' >/dev/null 2>&1 || { printf '%s\n' \
 	  "preflight: FAILED -- this checkout's virtualenv has no aws-cdk-lib, so nothing can synth." \
 	  "  fix: run 'make setup' first. It is idempotent." >&2; exit 1; }; \
+	schema=$$($(PYTHON) -c 'import importlib.metadata as m; print(m.version("aws-cdk.cloud-assembly-schema").split(".")[0])' 2>/dev/null || true); \
+	if [ -n "$$schema" ] && [ "$$schema" -gt "$(CDK_SCHEMA_MAX)" ]; then printf '%s\n' \
+	  "preflight: FAILED -- the installed aws-cdk-lib writes cloud assembly schema $$schema, and the" \
+	  "                     pinned CDK CLI ($(CDK_VERSION)) reads up to $(CDK_SCHEMA_MAX)." \
+	  "  fix: run 'make setup' to reinstall infra/requirements.txt, which holds the schema" \
+	  "       package below $$(( $(CDK_SCHEMA_MAX) + 1 )). If you raised the library on purpose, raise CDK_VERSION and" \
+	  "       CDK_SCHEMA_MAX in the Makefile and the cap in infra/requirements.txt with it;" \
+	  "       the CLI version that reads schema $$schema is named in the cdk synth error." >&2; exit 1; \
+	fi; \
+	printf 'preflight: ok      the installed aws-cdk-lib writes cloud assembly schema %s, which CDK %s reads\n' "$$schema" "$(CDK_VERSION)"; \
 	account=$$(aws sts get-caller-identity --query Account --output text); \
 	region=$${AWS_REGION:-$${AWS_DEFAULT_REGION:-$$(aws configure get region 2>/dev/null || true)}}; \
 	printf 'preflight: ..      cdk synth of all five stacks; on a cold machine this builds the ~1.3 GB ARM64 image\n'; \
