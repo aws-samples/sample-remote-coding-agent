@@ -128,7 +128,15 @@ lint:
 # workstation with their own AWS credentials, and it would make every deploy depend on the
 # npm registry resolving a moving tag. A global `cdk` on PATH is deliberately NOT preferred
 # either -- then the version that deploys is whatever that machine happens to carry.
-CDK_VERSION ?= 2.1138.0
+#
+# The CLI must be at least as new as the `aws-cdk-lib` the app synthesizes with, because the
+# library writes the cloud assembly and the CLI refuses a schema newer than it knows.
+# `infra/requirements.txt` floats `aws-cdk-lib` (`>=2.150.0,<3`), so a fresh `make setup`
+# takes the latest library: 2.278.0 writes schema 55, which 2.1138.0 (schema 54) cannot
+# read, and `make preflight` fails at its synth step with "Cloud assembly schema version
+# mismatch ... You need at least CLI version 2.1149.0". Raise this pin when that message
+# names a newer CLI.
+CDK_VERSION ?= 2.1149.0
 CDK ?= npx --yes aws-cdk@$(CDK_VERSION)
 
 # The Node floor, and it is **oxlint's** rather than the CDK CLI's -- which is the whole
