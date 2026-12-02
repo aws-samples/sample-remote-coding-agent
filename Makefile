@@ -174,7 +174,9 @@ CHECK_NODE ?= test -n "$$version" && printf '%s' "$$version" | awk -F. -v a="$(N
 # BOOTSTRAP_STACK stays unprefixed: `CDKToolkit` is the CDK CLI's own stack, not one of ours.
 STACK_PREFIX ?= SampleCodingAgent
 # The regions this deployment can exist in, because `provisioner.PLATFORM_VERSION` is V2
-# and V2 is offered in exactly these five. Not a knob: there is no configuration under
+# and V2 is offered in exactly these. Taken from the ARM64 row of "Supported AWS Regions" in
+# the AgentCore developer guide, minus `sa-east-1`, which has no entry in
+# `prompt_guardrail.GUARDRAIL_PROFILES` and so would fail the synth. Not a knob: there is no configuration under
 # which a non-V2 region is acceptable, so this check is unconditional.
 #
 # It matters more than it looks. `CreateAgentRuntime` in another region does **not** reject
@@ -189,7 +191,10 @@ STACK_PREFIX ?= SampleCodingAgent
 # is not", and preflight may not make a mutating one. The list goes stale when AWS adds a
 # region, and that is the safe direction -- it refuses a deploy that would have worked,
 # loudly, rather than accepting one that silently will not.
-V2_REGIONS = us-east-1 us-east-2 us-west-2 eu-west-1 ap-northeast-1
+V2_REGIONS = us-east-1 us-east-2 us-west-2 ca-central-1 \
+	eu-central-1 eu-west-1 eu-west-2 eu-west-3 eu-north-1 eu-south-1 eu-south-2 \
+	ap-south-1 ap-northeast-1 ap-northeast-2 ap-southeast-1 ap-southeast-2 \
+	ap-southeast-5 ap-southeast-7
 
 BOOTSTRAP_STACK ?= CDKToolkit
 API_STACK = $(STACK_PREFIX)Api
