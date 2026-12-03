@@ -128,7 +128,20 @@ lint:
 # workstation with their own AWS credentials, and it would make every deploy depend on the
 # npm registry resolving a moving tag. A global `cdk` on PATH is deliberately NOT preferred
 # either -- then the version that deploys is whatever that machine happens to carry.
-CDK_VERSION ?= 2.1138.0
+#
+# The CLI must be at least as new as the `aws-cdk-lib` the app synthesizes with, because the
+# library writes the cloud assembly and the CLI refuses a schema newer than it knows.
+# `infra/requirements.txt` floats `aws-cdk-lib` (`>=2.150.0,<3`), so a fresh `make setup`
+# takes the latest library: 2.278.0 writes schema 55, which 2.1138.0 (schema 54) cannot
+# read, and `make preflight` fails at its synth step with "Cloud assembly schema version
+# mismatch ... You need at least CLI version 2.1149.0". Raise this pin when that message
+# names a newer CLI.
+CDK_VERSION ?= 2.1149.0
+# The newest cloud assembly schema `CDK_VERSION` reads. Kept beside it because the two move
+# together, and held to `infra/requirements.txt` by `tests/test_repo_contracts.py`, which
+# fails if the cap there is not exactly one above this. `make preflight` compares it with
+# the schema the installed library actually writes, before the slow synth.
+CDK_SCHEMA_MAX = 55
 CDK ?= npx --yes aws-cdk@$(CDK_VERSION)
 
 # The Node floor, and it is **oxlint's** rather than the CDK CLI's -- which is the whole
@@ -174,7 +187,9 @@ CHECK_NODE ?= test -n "$$version" && printf '%s' "$$version" | awk -F. -v a="$(N
 # BOOTSTRAP_STACK stays unprefixed: `CDKToolkit` is the CDK CLI's own stack, not one of ours.
 STACK_PREFIX ?= SampleCodingAgent
 # The regions this deployment can exist in, because `provisioner.PLATFORM_VERSION` is V2
-# and V2 is offered in exactly these five. Not a knob: there is no configuration under
+# and V2 is offered in exactly these. Taken from the ARM64 row of "Supported AWS Regions" in
+# the AgentCore developer guide, minus `sa-east-1`, which has no entry in
+# `prompt_guardrail.GUARDRAIL_PROFILES` and so would fail the synth. Not a knob: there is no configuration under
 # which a non-V2 region is acceptable, so this check is unconditional.
 #
 # It matters more than it looks. `CreateAgentRuntime` in another region does **not** reject
@@ -189,7 +204,10 @@ STACK_PREFIX ?= SampleCodingAgent
 # is not", and preflight may not make a mutating one. The list goes stale when AWS adds a
 # region, and that is the safe direction -- it refuses a deploy that would have worked,
 # loudly, rather than accepting one that silently will not.
-V2_REGIONS = us-east-1 us-east-2 us-west-2 eu-west-1 ap-northeast-1
+V2_REGIONS = us-east-1 us-east-2 us-west-2 ca-central-1 \
+	eu-central-1 eu-west-1 eu-west-2 eu-west-3 eu-north-1 eu-south-1 eu-south-2 \
+	ap-south-1 ap-northeast-1 ap-northeast-2 ap-southeast-1 ap-southeast-2 \
+	ap-southeast-5 ap-southeast-7
 
 BOOTSTRAP_STACK ?= CDKToolkit
 API_STACK = $(STACK_PREFIX)Api
@@ -682,6 +700,16 @@ preflight:
 	$(PYTHON) -c 'import aws_cdk' >/dev/null 2>&1 || { printf '%s\n' \
 	  "preflight: FAILED -- this checkout's virtualenv has no aws-cdk-lib, so nothing can synth." \
 	  "  fix: run 'make setup' first. It is idempotent." >&2; exit 1; }; \
+	schema=$$($(PYTHON) -c 'import importlib.metadata as m; print(m.version("aws-cdk.cloud-assembly-schema").split(".")[0])' 2>/dev/null || true); \
+	if [ -n "$$schema" ] && [ "$$schema" -gt "$(CDK_SCHEMA_MAX)" ]; then printf '%s\n' \
+	  "preflight: FAILED -- the installed aws-cdk-lib writes cloud assembly schema $$schema, and the" \
+	  "                     pinned CDK CLI ($(CDK_VERSION)) reads up to $(CDK_SCHEMA_MAX)." \
+	  "  fix: run 'make setup' to reinstall infra/requirements.txt, which holds the schema" \
+	  "       package below $$(( $(CDK_SCHEMA_MAX) + 1 )). If you raised the library on purpose, raise CDK_VERSION and" \
+	  "       CDK_SCHEMA_MAX in the Makefile and the cap in infra/requirements.txt with it;" \
+	  "       the CLI version that reads schema $$schema is named in the cdk synth error." >&2; exit 1; \
+	fi; \
+	printf 'preflight: ok      the installed aws-cdk-lib writes cloud assembly schema %s, which CDK %s reads\n' "$$schema" "$(CDK_VERSION)"; \
 	account=$$(aws sts get-caller-identity --query Account --output text); \
 	region=$${AWS_REGION:-$${AWS_DEFAULT_REGION:-$$(aws configure get region 2>/dev/null || true)}}; \
 	printf 'preflight: ..      cdk synth of all five stacks; on a cold machine this builds the ~1.3 GB ARM64 image\n'; \

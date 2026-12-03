@@ -96,7 +96,7 @@ first leaves them behind.
 3. **Destroy the five stacks by name**, with the same pinned CDK CLI `make deploy` uses:
 
    ```bash
-   cd infra && PATH="$PWD/../.venv/bin:$PATH" npx --yes aws-cdk@2.1138.0 destroy \
+   cd infra && PATH="$PWD/../.venv/bin:$PATH" npx --yes aws-cdk@2.1149.0 destroy \
      -c account=<account> -c region=<region> \
      SampleCodingAgentConsole SampleCodingAgentApi SampleCodingAgentRuntime \
      SampleCodingAgentData SampleCodingAgentAccountEuWest1
